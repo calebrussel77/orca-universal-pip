@@ -1,0 +1,154 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "universal-pip",
+  "name": "Universal Picture-in-Picture",
+  "version": "1.0.0",
+  "description": "Picture-in-Picture automatique et persistant pour toutes les vidéos HTML5 entre tes workspaces Orca, avec retour rapide vers l'onglet d'origine.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "settings:own" },
+    { "kind": "storage:own" },
+    { "kind": "notifications:show" }
+  ],
+  "contributes": {
+    "events": [
+      { "on": "workspace.changed" }
+    ],
+    "commands": [
+      {
+        "id": "togglePip",
+        "title": "Picture-in-Picture : Activer / Quitter sur la vidéo active",
+        "when": "global"
+      },
+      {
+        "id": "returnToVideo",
+        "title": "Picture-in-Picture : Revenir à la vidéo d'origine",
+        "when": "global"
+      },
+      {
+        "id": "togglePlayPause",
+        "title": "Picture-in-Picture : Lecture / Pause de la vidéo en PiP",
+        "when": "global"
+      },
+      {
+        "id": "closePip",
+        "title": "Picture-in-Picture : Fermer la fenêtre flottante",
+        "when": "global"
+      },
+      {
+        "id": "toggleAutoPip",
+        "title": "Picture-in-Picture : Activer / Désactiver l'auto-PiP au changement de workspace",
+        "when": "global"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "togglePip",
+        "key": "Mod+Shift+Y",
+        "when": "global"
+      },
+      {
+        "command": "returnToVideo",
+        "key": "Mod+Alt+Y",
+        "when": "global"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "pip-main",
+        "text": "PiP",
+        "icon": "play",
+        "tone": "neutral",
+        "tooltip": "Picture-in-Picture : activer sur la vidéo HTML5 active (Ctrl+Shift+Y)",
+        "command": "togglePip"
+      },
+      {
+        "id": "pip-return",
+        "text": "Retour vidéo",
+        "icon": "link",
+        "tone": "accent",
+        "tooltip": "Revenir au workspace et à l'onglet d'origine de la vidéo en PiP (Ctrl+Alt+Y)",
+        "command": "returnToVideo"
+      },
+      {
+        "id": "pip-play-pause",
+        "text": "",
+        "icon": "pause",
+        "tone": "neutral",
+        "tooltip": "Mettre en pause / reprendre la vidéo en PiP",
+        "command": "togglePlayPause"
+      },
+      {
+        "id": "pip-close",
+        "text": "",
+        "icon": "close",
+        "tone": "neutral",
+        "tooltip": "Fermer la fenêtre Picture-in-Picture",
+        "command": "closePip"
+      }
+    ],
+    "settings": [
+      {
+        "key": "autoPipOnWorkspaceSwitch",
+        "title": "Auto-PiP au changement de workspace",
+        "description": "Active automatiquement le Picture-in-Picture quand tu quittes un workspace contenant une vidéo HTML5.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "onlyWhenPlaying",
+        "title": "Uniquement si la vidéo est en lecture",
+        "description": "Ne déclenche l'auto-PiP que si la vidéo joue activement (ignore les vidéos en pause).",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "autoExitOnReturn",
+        "title": "Quitter le PiP au retour sur le workspace",
+        "description": "Ferme automatiquement la fenêtre flottante quand tu reviens sur le workspace d'origine de la vidéo.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "autoExitOnJumpBack",
+        "title": "Quitter le PiP en cliquant sur « Retour vidéo »",
+        "description": "Ferme automatiquement le Picture-in-Picture quand tu utilises le bouton de retour vers l'onglet initial.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "minVideoWidth",
+        "title": "Largeur minimale des vidéos (px)",
+        "description": "Ignore les petites animations ou miniatures HTML5 en dessous de cette largeur.",
+        "type": "integer",
+        "default": 200,
+        "minimum": 50,
+        "maximum": 1920
+      },
+      {
+        "key": "showIdleStatusButton",
+        "title": "Afficher le bouton PiP au repos",
+        "description": "Garde un bouton discret « PiP » dans la barre de statut même quand aucune vidéo n'est en Picture-in-Picture.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "excludedDomains",
+        "title": "Domaines exclus de l'auto-PiP",
+        "description": "Domaines à ignorer lors du changement de workspace (un par ligne ou séparés par des virgules, sous-domaines inclus).",
+        "type": "string",
+        "default": "",
+        "multiline": true,
+        "placeholder": "figma.com\ncanva.com"
+      }
+    ]
+  }
+}
