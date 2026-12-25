@@ -21,7 +21,8 @@ import type {
 
 const execFileAsync = promisify(execFile)
 
-const CLI_TIMEOUT_MS = 6000
+const CLI_TIMEOUT_MS = 8000
+const CLICK_TIMEOUT_MS = 12000
 const MAX_BUFFER_BYTES = 8 * 1024 * 1024
 
 interface OrcaCliEnvelope<T> {
@@ -82,8 +83,9 @@ export class OrcaCliBrowserClient implements OrcaBrowserClient {
       }
       return parsed.result
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      this.log(`CLI call failed (${args.slice(0, 2).join(' ')}): ${message}`)
+      const errObj = error as { message?: string; stdout?: string; stderr?: string }
+      const detail = errObj.stderr?.trim() || errObj.stdout?.trim() || errObj.message || String(error)
+      this.log(`CLI call failed (${args.slice(0, 2).join(' ')}): ${detail.slice(0, 300)}`)
       return null
     }
   }
@@ -150,14 +152,23 @@ export class OrcaCliBrowserClient implements OrcaBrowserClient {
       return { ok: false, error: 'inject_failed' }
     }
 
-    const clicked = await this.runJson<Record<string, unknown>>([
-      'click',
-      '--page',
-      pageId,
-      '--selector',
-      `#${PIP_TRIGGER_BUTTON_ID}`,
-      '--json'
-    ])
+    let clicked: Record<string, unknown> | null = null
+    for (let attempt = 0; attempt < 2; attempt++) {
+      clicked = await this.runJson<Record<string, unknown>>(
+        ['click', '--page', pageId, '--selector', `#${PIP_TRIGGER_BUTTON_ID}`, '--json'],
+        CLICK_TIMEOUT_MS
+      )
+      if (clicked) break
+      await sleep(300)
+      await this.runJson<{ result?: unknown }>([
+        'eval',
+        '--page',
+        pageId,
+        '--expression',
+        buildInjectPipTriggerScript(minWidth, onlyPlaying),
+        '--json'
+      ])
+    }
     if (!clicked) {
       return { ok: false, error: 'click_failed' }
     }

@@ -3,8 +3,13 @@
   "execution": "trusted-worker",
   "id": "universal-pip",
   "name": "Universal Picture-in-Picture",
-  "version": "1.0.0",
-  "description": "Picture-in-Picture automatique et persistant pour toutes les vidéos HTML5 entre tes workspaces Orca, avec retour rapide vers l'onglet d'origine.",
+  "version": "1.1.0",
+  "description": "Picture-in-Picture automatique et persistant pour toutes les vidéos HTML5 entre tes workspaces et onglets Orca, avec retour rapide vers l'onglet d'origine.",
+  "author": {
+    "name": "Caleb Russel",
+    "url": "https://github.com/calebrussel77"
+  },
+  "repository": "https://github.com/calebrussel77/orca-universal-pip",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.248"
@@ -104,6 +109,13 @@
         "default": true
       },
       {
+        "key": "autoPipOnTabSwitch",
+        "title": "Auto-PiP au changement d'onglet",
+        "description": "Active automatiquement le Picture-in-Picture quand tu changes d'onglet navigateur dans le même workspace.",
+        "type": "boolean",
+        "default": true
+      },
+      {
         "key": "onlyWhenPlaying",
         "title": "Uniquement si la vidéo est en lecture",
         "description": "Ne déclenche l'auto-PiP que si la vidéo joue activement (ignore les vidéos en pause).",
@@ -112,8 +124,8 @@
       },
       {
         "key": "autoExitOnReturn",
-        "title": "Quitter le PiP au retour sur le workspace",
-        "description": "Ferme automatiquement la fenêtre flottante quand tu reviens sur le workspace d'origine de la vidéo.",
+        "title": "Quitter le PiP au retour sur la vidéo",
+        "description": "Ferme automatiquement la fenêtre flottante quand tu reviens sur le workspace ou l'onglet d'origine de la vidéo.",
         "type": "boolean",
         "default": true
       },

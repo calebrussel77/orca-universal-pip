@@ -122,7 +122,7 @@ export function buildInjectPipTriggerScript(minWidth: number, onlyPlaying: boole
       background: 'transparent'
     });
 
-    const cleanupTimer = setTimeout(() => btn.remove(), 5000);
+    const cleanupTimer = setTimeout(() => btn.remove(), 12000);
 
     btn.addEventListener('click', async (event) => {
       event.stopPropagation();

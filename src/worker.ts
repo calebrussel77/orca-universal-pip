@@ -13,13 +13,18 @@ export function __setBrowserFactoryForTesting(
   browserFactory = factory
 }
 
+export function __getActiveControllerForTesting(): PipController | null {
+  return activeController
+}
+
 export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   const browser = browserFactory
     ? browserFactory((msg) => orca.log(msg))
     : new OrcaCliBrowserClient((msg) => orca.log(msg))
 
   const controller = new PipController(orca, browser, {
-    watchIntervalMs: browserFactory ? 0 : 3000
+    watchIntervalMs: browserFactory ? 0 : 3000,
+    tabWatchIntervalMs: browserFactory ? 0 : 1500
   })
   activeController = controller
 

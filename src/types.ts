@@ -1,5 +1,6 @@
 export interface PipSettings {
   autoPipOnWorkspaceSwitch: boolean
+  autoPipOnTabSwitch: boolean
   onlyWhenPlaying: boolean
   autoExitOnReturn: boolean
   autoExitOnJumpBack: boolean
@@ -10,6 +11,7 @@ export interface PipSettings {
 
 export const DEFAULT_PIP_SETTINGS: PipSettings = {
   autoPipOnWorkspaceSwitch: true,
+  autoPipOnTabSwitch: true,
   onlyWhenPlaying: true,
   autoExitOnReturn: true,
   autoExitOnJumpBack: true,

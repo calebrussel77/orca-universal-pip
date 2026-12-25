@@ -11,6 +11,7 @@ import {
 
 const STORAGE_KEY_ACTIVE_PIP = 'activePip'
 const WATCHER_INTERVAL_MS = 3000
+const TAB_WATCHER_INTERVAL_MS = 1500
 const MAX_STATUS_TITLE_LEN = 34
 
 interface TabVideoCandidate {
@@ -93,6 +94,10 @@ function parseSettings(raw: Record<string, JsonValue>): PipSettings {
       typeof raw.autoPipOnWorkspaceSwitch === 'boolean'
         ? raw.autoPipOnWorkspaceSwitch
         : DEFAULT_PIP_SETTINGS.autoPipOnWorkspaceSwitch,
+    autoPipOnTabSwitch:
+      typeof raw.autoPipOnTabSwitch === 'boolean'
+        ? raw.autoPipOnTabSwitch
+        : DEFAULT_PIP_SETTINGS.autoPipOnTabSwitch,
     onlyWhenPlaying:
       typeof raw.onlyWhenPlaying === 'boolean'
         ? raw.onlyWhenPlaying
@@ -147,23 +152,28 @@ export class PipController {
   private readonly orca: OrcaWorkerApi
   private readonly browser: OrcaBrowserClient
   private readonly watchIntervalMs: number
+  private readonly tabWatchIntervalMs: number
 
   private settings: PipSettings = { ...DEFAULT_PIP_SETTINGS }
   private currentWorkspaceId: string | null = null
   private currentWorkspaceName = ''
+  private lastActiveTabId: string | null = null
   private activePip: ActivePipState | null = null
   private watcherTimer: ReturnType<typeof setInterval> | null = null
+  private tabWatcherTimer: ReturnType<typeof setInterval> | null = null
+  private tabPollInFlight = false
   private operationQueue: Promise<void> = Promise.resolve()
   private disposed = false
 
   constructor(
     orca: OrcaWorkerApi,
     browser: OrcaBrowserClient,
-    options?: { watchIntervalMs?: number }
+    options?: { watchIntervalMs?: number; tabWatchIntervalMs?: number }
   ) {
     this.orca = orca
     this.browser = browser
     this.watchIntervalMs = options?.watchIntervalMs ?? WATCHER_INTERVAL_MS
+    this.tabWatchIntervalMs = options?.tabWatchIntervalMs ?? TAB_WATCHER_INTERVAL_MS
   }
 
   async init(): Promise<void> {
@@ -197,12 +207,18 @@ export class PipController {
       this.orca.log(`Restore activePip failed: ${String(error)}`)
     }
 
+    if (this.currentWorkspaceId) {
+      this.lastActiveTabId = await this.readActiveTabId(this.currentWorkspaceId)
+    }
+
+    this.syncTabWatcher()
     await this.syncStatusBar()
   }
 
   dispose(): void {
     this.disposed = true
     this.stopWatcher()
+    this.stopTabWatcher()
   }
 
   async reloadSettings(): Promise<void> {
@@ -212,6 +228,7 @@ export class PipController {
     } catch {
       this.settings = { ...DEFAULT_PIP_SETTINGS }
     }
+    this.syncTabWatcher()
     await this.syncStatusBar()
   }
 
@@ -254,6 +271,7 @@ export class PipController {
       const previousWorkspaceName = this.currentWorkspaceName
       this.currentWorkspaceId = nextWorkspaceId
       this.currentWorkspaceName = nextWorkspaceName
+      this.lastActiveTabId = nextWorkspaceId ? await this.readActiveTabId(nextWorkspaceId) : null
 
       if (!previousWorkspaceId || !nextWorkspaceId) return
 
@@ -263,8 +281,15 @@ export class PipController {
         if (!stillActive?.active) {
           await this.clearActivePip()
         } else if (this.settings.autoExitOnReturn) {
-          await this.browser.exitPip(this.activePip.browserPageId)
-          await this.clearActivePip()
+          // If autoPipOnTabSwitch is enabled, only auto-exit when the video tab itself is active.
+          const shouldExit =
+            !this.settings.autoPipOnTabSwitch ||
+            this.lastActiveTabId === null ||
+            this.lastActiveTabId === this.activePip.browserPageId
+          if (shouldExit) {
+            await this.browser.exitPip(this.activePip.browserPageId)
+            await this.clearActivePip()
+          }
         }
         return
       }
@@ -424,6 +449,7 @@ export class PipController {
       }
 
       await this.browser.focusTab(target.browserPageId)
+      this.lastActiveTabId = target.browserPageId
 
       if (this.settings.autoExitOnJumpBack) {
         await this.browser.exitPip(target.browserPageId)
@@ -475,6 +501,128 @@ export class PipController {
       await this.orca.storage.set(STORAGE_KEY_ACTIVE_PIP, { ...this.activePip })
       await this.syncStatusBar()
     }
+  }
+
+  async pollTabSwitch(): Promise<void> {
+    if (this.disposed || this.tabPollInFlight || !this.settings.autoPipOnTabSwitch) return
+    if (!this.currentWorkspaceId) return
+
+    this.tabPollInFlight = true
+    try {
+      await this.enqueue(async () => {
+        if (this.disposed || !this.settings.autoPipOnTabSwitch || !this.currentWorkspaceId) return
+
+        const workspaceId = this.currentWorkspaceId
+        const tabs = await this.browser.listLoadedTabs()
+        const wsPath = await this.lookupWorkspacePath(workspaceId)
+        const wsTabs = tabs.filter((tab) => workspacesMatch(workspaceId, tab.worktreeId, wsPath))
+        const activeTab = wsTabs.find((tab) => tab.active)
+        if (!activeTab) return
+
+        if (this.lastActiveTabId === null) {
+          this.lastActiveTabId = activeTab.browserPageId
+          return
+        }
+
+        if (activeTab.browserPageId === this.lastActiveTabId) return
+
+        const previousTabId = this.lastActiveTabId
+        this.lastActiveTabId = activeTab.browserPageId
+
+        // Case 1: Switched back onto the tab whose video is currently in PiP.
+        if (this.activePip && activeTab.browserPageId === this.activePip.browserPageId) {
+          const stillActive = await this.browser.checkPipActive(this.activePip.browserPageId)
+          if (!stillActive?.active) {
+            await this.clearActivePip()
+          } else if (this.settings.autoExitOnReturn) {
+            await this.browser.exitPip(this.activePip.browserPageId)
+            await this.clearActivePip()
+          }
+          return
+        }
+
+        // Case 2: Left a loaded tab in the same workspace — check if it has an eligible HTML5 video.
+        const previousTab = wsTabs.find((tab) => tab.browserPageId === previousTabId)
+        if (!previousTab) return
+
+        const inspection = await this.browser.inspectTab(
+          previousTab.browserPageId,
+          this.settings.minVideoWidth
+        )
+        if (!inspection || !inspection.found) return
+
+        const cleanTitle = cleanVideoTitle(inspection.title || previousTab.title, previousTab.url)
+
+        if (inspection.isPip) {
+          await this.setActivePip({
+            browserPageId: previousTab.browserPageId,
+            workspaceId,
+            workspaceName: this.currentWorkspaceName || (await this.lookupWorkspaceName(workspaceId)),
+            worktreeId: previousTab.worktreeId,
+            title: cleanTitle,
+            url: previousTab.url,
+            paused: !inspection.isPlaying,
+            startedAt: Date.now()
+          })
+          return
+        }
+
+        if (isUrlExcluded(previousTab.url, this.settings.excludedDomains)) return
+        if (this.settings.onlyWhenPlaying && !inspection.isPlaying) return
+
+        const res = await this.browser.enterPip(
+          previousTab.browserPageId,
+          this.settings.minVideoWidth,
+          this.settings.onlyWhenPlaying
+        )
+        if (!res.ok) {
+          this.orca.log(
+            `Auto-PiP on tab switch could not start on ${previousTab.browserPageId}: ${res.error ?? 'unknown'}`
+          )
+          return
+        }
+
+        await this.setActivePip({
+          browserPageId: previousTab.browserPageId,
+          workspaceId,
+          workspaceName: this.currentWorkspaceName || (await this.lookupWorkspaceName(workspaceId)),
+          worktreeId: previousTab.worktreeId,
+          title: cleanTitle,
+          url: previousTab.url,
+          paused: !inspection.isPlaying,
+          startedAt: Date.now()
+        })
+      })
+    } finally {
+      this.tabPollInFlight = false
+    }
+  }
+
+  private syncTabWatcher(): void {
+    if (this.disposed || !this.settings.autoPipOnTabSwitch || this.tabWatchIntervalMs <= 0) {
+      this.stopTabWatcher()
+      return
+    }
+    if (this.tabWatcherTimer) return
+    this.tabWatcherTimer = setInterval(() => {
+      void this.pollTabSwitch()
+    }, this.tabWatchIntervalMs)
+  }
+
+  private stopTabWatcher(): void {
+    if (this.tabWatcherTimer) {
+      clearInterval(this.tabWatcherTimer)
+      this.tabWatcherTimer = null
+    }
+  }
+
+  private async readActiveTabId(workspaceId: string): Promise<string | null> {
+    const tabs = await this.browser.listLoadedTabs()
+    const wsPath = await this.lookupWorkspacePath(workspaceId)
+    const active = tabs.find(
+      (tab) => tab.active && workspacesMatch(workspaceId, tab.worktreeId, wsPath)
+    )
+    return active?.browserPageId ?? null
   }
 
   private startWatcher(): void {

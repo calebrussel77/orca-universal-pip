@@ -382,3 +382,64 @@ test('skips excluded domains on auto-PiP and toggles play/pause from status bar'
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 })
+
+test('auto-triggers PiP when switching browser tabs in the same workspace and exits on return', async () => {
+  const browser = new FakeBrowserClient()
+  browser.tabs = [
+    {
+      browserPageId: 'tab-yt',
+      url: 'https://www.youtube.com/watch?v=demo',
+      title: 'Conférence IA - YouTube',
+      active: true,
+      loaded: true,
+      worktreeId: WS_A
+    },
+    {
+      browserPageId: 'tab-docs',
+      url: 'https://docs.example.com',
+      title: 'Docs',
+      active: false,
+      loaded: true,
+      worktreeId: WS_A
+    }
+  ]
+  browser.inspections.set('tab-yt', {
+    found: true,
+    isPlaying: true,
+    isPip: false,
+    title: 'Conférence IA - YouTube',
+    width: 1280,
+    height: 720,
+    muted: false
+  })
+  workerModule.__setBrowserFactoryForTesting(() => browser)
+
+  const host = createBaseHost({ settings: { autoPipOnTabSwitch: true } })
+  const worker = await mountWorker(workerModule, { host })
+  const controller = workerModule.__getActiveControllerForTesting()
+  assert.ok(controller)
+
+  // Switch from tab-yt to tab-docs within WS_A.
+  browser.tabs[0].active = false
+  browser.tabs[1].active = true
+  await controller.pollTabSwitch()
+  assert.deepEqual(browser.enterCalls, ['tab-yt'])
+
+  // Switch workspace to WS_B and back to WS_A while tab-docs is still active -> PiP stays open!
+  await worker.emit('workspace.changed', {
+    context: { workspaceId: WS_B, branch: 'main', displayName: 'project-b', terminals: [] }
+  })
+  await worker.emit('workspace.changed', {
+    context: { workspaceId: WS_A, branch: 'main', displayName: 'project-a', terminals: [] }
+  })
+  assert.deepEqual(browser.exitCalls, [])
+
+  // Switch back to tab-yt inside WS_A -> autoExitOnReturn closes PiP!
+  browser.tabs[0].active = true
+  browser.tabs[1].active = false
+  await controller.pollTabSwitch()
+  assert.deepEqual(browser.exitCalls, ['tab-yt'])
+
+  assert.deepEqual(worker.refusals, [])
+  await worker.deactivate()
+})
