@@ -3,7 +3,7 @@
   "execution": "trusted-worker",
   "id": "universal-pip",
   "name": "Universal Picture-in-Picture",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Picture-in-Picture automatique et persistant pour toutes les vidéos HTML5 entre tes workspaces et onglets Orca, avec retour rapide vers l'onglet d'origine.",
   "author": {
     "name": "Caleb Russel",
@@ -11,6 +11,11 @@
   },
   "repository": "https://github.com/calebrussel77/orca-universal-pip",
   "license": "MIT",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Universal Picture-in-Picture plugin for Orca showing a floating HTML5 video player across workspaces and browser tabs"
+  },
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -51,6 +56,11 @@
       {
         "id": "toggleAutoPip",
         "title": "Picture-in-Picture : Activer / Désactiver l'auto-PiP au changement de workspace",
+        "when": "global"
+      },
+      {
+        "id": "toggleAutoPipOnTabSwitch",
+        "title": "Picture-in-Picture : Activer / Désactiver l'auto-PiP au changement d'onglet",
         "when": "global"
       }
     ],

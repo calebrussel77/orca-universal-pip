@@ -477,7 +477,24 @@ export class PipController {
       await this.orca.settings.set('autoPipOnWorkspaceSwitch', nextValue)
       this.settings.autoPipOnWorkspaceSwitch = nextValue
       await this.syncStatusBar()
-      const label = nextValue ? 'Auto-PiP activé' : 'Auto-PiP désactivé'
+      const label = nextValue
+        ? 'Auto-PiP workspaces activé'
+        : 'Auto-PiP workspaces désactivé'
+      await this.notify('Universal PiP', label)
+      return label
+    })
+  }
+
+  toggleAutoPipOnTabSwitch(): Promise<string> {
+    return this.enqueue(async () => {
+      const nextValue = !this.settings.autoPipOnTabSwitch
+      await this.orca.settings.set('autoPipOnTabSwitch', nextValue)
+      this.settings.autoPipOnTabSwitch = nextValue
+      this.syncTabWatcher()
+      await this.syncStatusBar()
+      const label = nextValue
+        ? 'Auto-PiP onglets activé'
+        : 'Auto-PiP onglets désactivé'
       await this.notify('Universal PiP', label)
       return label
     })
@@ -696,7 +713,8 @@ export class PipController {
           })
         ])
       } else {
-        const autoLabel = this.settings.autoPipOnWorkspaceSwitch ? 'Auto ON' : 'Auto OFF'
+        const wsAuto = this.settings.autoPipOnWorkspaceSwitch ? 'ON' : 'OFF'
+        const tabAuto = this.settings.autoPipOnTabSwitch ? 'ON' : 'OFF'
         await Promise.all([
           this.orca.host.call('statusBar.update', {
             id: 'pip-main',
@@ -704,7 +722,7 @@ export class PipController {
             text: 'PiP',
             icon: 'play',
             tone: 'neutral',
-            tooltip: `Picture-in-Picture (${autoLabel}) · Cliquer pour détacher la vidéo active (Ctrl+Shift+Y)`
+            tooltip: `Picture-in-Picture (Workspaces: ${wsAuto}, Onglets: ${tabAuto}) · Cliquer pour détacher la vidéo active (Ctrl+Shift+Y)`
           }),
           this.orca.host.call('statusBar.update', {
             id: 'pip-return',

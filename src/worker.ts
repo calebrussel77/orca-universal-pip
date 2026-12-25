@@ -39,7 +39,10 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     orca.commands.register('returnToVideo', async () => controller.returnToVideo()),
     orca.commands.register('togglePlayPause', async () => controller.togglePlayPause()),
     orca.commands.register('closePip', async () => controller.closePip()),
-    orca.commands.register('toggleAutoPip', async () => controller.toggleAutoPip())
+    orca.commands.register('toggleAutoPip', async () => controller.toggleAutoPip()),
+    orca.commands.register('toggleAutoPipOnTabSwitch', async () =>
+      controller.toggleAutoPipOnTabSwitch()
+    )
   ]
 
   await controller.init()

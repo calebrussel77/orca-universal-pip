@@ -312,8 +312,12 @@ test('closePip and toggleAutoPip commands update state and settings cleanly', as
   assert.deepEqual(browser.exitCalls, ['page-1'])
 
   const autoMsg = await worker.command('toggleAutoPip')
-  assert.equal(autoMsg, 'Auto-PiP désactivé')
+  assert.equal(autoMsg, 'Auto-PiP workspaces désactivé')
   assert.equal(host.data().settings.autoPipOnWorkspaceSwitch, false)
+
+  const autoTabMsg = await worker.command('toggleAutoPipOnTabSwitch')
+  assert.equal(autoTabMsg, 'Auto-PiP onglets désactivé')
+  assert.equal(host.data().settings.autoPipOnTabSwitch, false)
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 })
