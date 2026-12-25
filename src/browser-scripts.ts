@@ -1,5 +1,34 @@
 export const PIP_TRIGGER_BUTTON_ID = '__orca_universal_pip_trigger__'
 
+const ATTACH_LEAVE_TRACKER_HELPER = `
+function attachPipLeaveTracker(videoEl) {
+  if (!videoEl) return;
+  window.__orcaUniversalPipLeave = null;
+  window.__orcaUniversalPipLeavePending = false;
+  window.__orcaUniversalPipSelfExit = false;
+  if (videoEl.__orcaUniversalPipLeaveHooked) return;
+  videoEl.__orcaUniversalPipLeaveHooked = true;
+
+  videoEl.addEventListener('leavepictureinpicture', () => {
+    if (window.__orcaUniversalPipSelfExit) {
+      window.__orcaUniversalPipSelfExit = false;
+      window.__orcaUniversalPipLeavePending = false;
+      window.__orcaUniversalPipLeave = { reason: 'plugin_exit', at: Date.now() };
+      return;
+    }
+    window.__orcaUniversalPipLeavePending = true;
+    setTimeout(() => {
+      window.__orcaUniversalPipLeavePending = false;
+      const stillPlaying = !videoEl.paused && !videoEl.ended;
+      window.__orcaUniversalPipLeave = {
+        reason: stillPlaying ? 'back_to_tab' : 'close',
+        at: Date.now()
+      };
+    }, 80);
+  });
+}
+`
+
 const COLLECT_VIDEOS_HELPER = `
 function collectVideos(rootDoc, minWidth) {
   const found = [];
@@ -99,6 +128,7 @@ export function buildInjectPipTriggerScript(minWidth: number, onlyPlaying: boole
   const safeMinWidth = Math.max(50, Math.min(1920, Math.floor(minWidth)))
   const safeOnlyPlaying = Boolean(onlyPlaying)
   return `(() => {
+    ${ATTACH_LEAVE_TRACKER_HELPER}
     ${COLLECT_VIDEOS_HELPER}
     document.getElementById('${PIP_TRIGGER_BUTTON_ID}')?.remove();
     window.__orcaUniversalPipResult = JSON.stringify({ ok: false, error: 'pending' });
@@ -135,6 +165,7 @@ export function buildInjectPipTriggerScript(minWidth: number, onlyPlaying: boole
           return;
         }
         if (best.isPip) {
+          attachPipLeaveTracker(best.el);
           window.__orcaUniversalPipResult = JSON.stringify({
             ok: true,
             alreadyActive: true,
@@ -146,6 +177,7 @@ export function buildInjectPipTriggerScript(minWidth: number, onlyPlaying: boole
         if (best.el.disablePictureInPicture) {
           best.el.disablePictureInPicture = false;
         }
+        attachPipLeaveTracker(best.el);
         const pipWin = await best.el.requestPictureInPicture();
         window.__orcaUniversalPipResult = JSON.stringify({
           ok: true,
@@ -176,6 +208,7 @@ export function buildReadPipResultScript(): string {
 
 export function buildCheckPipActiveScript(): string {
   return `(() => {
+    ${ATTACH_LEAVE_TRACKER_HELPER}
     function findActivePip(rootDoc, seen = new Set()) {
       if (!rootDoc || seen.has(rootDoc)) return null;
       seen.add(rootDoc);
@@ -194,16 +227,39 @@ export function buildCheckPipActiveScript(): string {
       return null;
     }
     const pipEl = findActivePip(document);
+    if (pipEl) {
+      attachPipLeaveTracker(pipEl);
+      return JSON.stringify({
+        active: true,
+        paused: typeof pipEl.paused === 'boolean' ? pipEl.paused : null,
+        title: document.title || '',
+        leaveReason: null
+      });
+    }
+    if (window.__orcaUniversalPipLeavePending) {
+      return JSON.stringify({
+        active: false,
+        paused: null,
+        title: document.title || '',
+        leaveReason: 'pending'
+      });
+    }
+    const leave = window.__orcaUniversalPipLeave || null;
+    window.__orcaUniversalPipLeave = null;
     return JSON.stringify({
-      active: Boolean(pipEl),
-      paused: pipEl && typeof pipEl.paused === 'boolean' ? pipEl.paused : null,
-      title: document.title || ''
+      active: false,
+      paused: null,
+      title: document.title || '',
+      leaveReason: leave && typeof leave.reason === 'string' ? leave.reason : null
     });
   })()`
 }
 
 export function buildExitPipScript(): string {
   return `(async () => {
+    window.__orcaUniversalPipSelfExit = true;
+    window.__orcaUniversalPipLeave = null;
+    window.__orcaUniversalPipLeavePending = false;
     async function exitInDoc(rootDoc, seen = new Set()) {
       if (!rootDoc || seen.has(rootDoc)) return false;
       seen.add(rootDoc);
@@ -223,8 +279,12 @@ export function buildExitPipScript(): string {
     }
     try {
       const exited = await exitInDoc(document);
+      if (!exited) {
+        window.__orcaUniversalPipSelfExit = false;
+      }
       return JSON.stringify({ exited });
     } catch {
+      window.__orcaUniversalPipSelfExit = false;
       return JSON.stringify({ exited: false });
     }
   })()`

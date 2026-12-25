@@ -9,6 +9,7 @@ import type {
   BrowserTab,
   EnterPipResult,
   OrcaBrowserClient,
+  PipLeaveReason,
   PipStatusCheck,
   VideoInspection
 } from './types.ts'
@@ -18,6 +19,7 @@ class FakeBrowserClient implements OrcaBrowserClient {
   tabs: BrowserTab[] = []
   inspections = new Map<string, VideoInspection>()
   pipActivePages = new Set<string>()
+  nextLeaveReason = new Map<string, PipLeaveReason>()
   enterCalls: string[] = []
   exitCalls: string[] = []
   focusCalls: string[] = []
@@ -40,10 +42,16 @@ class FakeBrowserClient implements OrcaBrowserClient {
 
   async checkPipActive(pageId: string): Promise<PipStatusCheck | null> {
     const info = this.inspections.get(pageId)
+    const active = this.pipActivePages.has(pageId)
+    const leaveReason = active ? null : (this.nextLeaveReason.get(pageId) ?? null)
+    if (!active && leaveReason !== 'pending') {
+      this.nextLeaveReason.delete(pageId)
+    }
     return {
-      active: this.pipActivePages.has(pageId),
+      active,
       paused: info ? !info.isPlaying : null,
-      title: info?.title ?? ''
+      title: info?.title ?? '',
+      leaveReason
     }
   }
 
@@ -444,6 +452,108 @@ test('auto-triggers PiP when switching browser tabs in the same workspace and ex
   await controller.pollTabSwitch()
   assert.deepEqual(browser.exitCalls, ['tab-yt'])
 
+  assert.deepEqual(worker.refusals, [])
+  await worker.deactivate()
+})
+
+test('redirects to source workspace and tab when native Back to tab is clicked, ignores Close', async () => {
+  const browser = new FakeBrowserClient()
+  browser.tabs = [
+    {
+      browserPageId: 'tab-yt',
+      url: 'https://www.youtube.com/watch?v=demo',
+      title: 'Vidéo Live - YouTube',
+      active: true,
+      loaded: true,
+      worktreeId: WS_A
+    }
+  ]
+  browser.inspections.set('tab-yt', {
+    found: true,
+    isPlaying: true,
+    isPip: false,
+    title: 'Vidéo Live - YouTube',
+    width: 1280,
+    height: 720,
+    muted: false
+  })
+  workerModule.__setBrowserFactoryForTesting(() => browser)
+
+  const host = createBaseHost({ settings: { redirectOnNativeBackToTab: true } })
+  const worker = await mountWorker(workerModule, { host })
+  const controller = workerModule.__getActiveControllerForTesting()
+  assert.ok(controller)
+
+  // Switch to WS_B so PiP starts on tab-yt.
+  await worker.emit('workspace.changed', {
+    context: { workspaceId: WS_B, branch: 'main', displayName: 'project-b', terminals: [] }
+  })
+  assert.deepEqual(browser.enterCalls, ['tab-yt'])
+
+  // Simulate transient 80ms pending window -> should NOT clear or redirect yet.
+  browser.pipActivePages.delete('tab-yt')
+  browser.nextLeaveReason.set('tab-yt', 'pending')
+  await controller.pollPipHealth()
+  assert.equal(host.callsOf('workspace.open').length, 0)
+  assert.deepEqual(browser.focusCalls, [])
+
+  // Now native "Back to tab" finishes -> redirects to WS_A and focuses tab-yt!
+  browser.nextLeaveReason.set('tab-yt', 'back_to_tab')
+  await controller.pollPipHealth()
+  const openCalls = host.callsOf('workspace.open') as Array<{ workspaceId: string }>
+  assert.equal(openCalls.length, 1)
+  assert.equal(openCalls[0].workspaceId, WS_A)
+  assert.deepEqual(browser.focusCalls, ['tab-yt'])
+
+  // Re-enter PiP manually, then simulate clicking native Close ("X") -> must NOT redirect.
+  await worker.command('togglePip')
+  browser.pipActivePages.delete('tab-yt')
+  browser.nextLeaveReason.set('tab-yt', 'close')
+  await controller.pollPipHealth()
+  assert.equal(host.callsOf('workspace.open').length, 1)
+  assert.deepEqual(browser.focusCalls, ['tab-yt'])
+
+  assert.deepEqual(worker.refusals, [])
+  await worker.deactivate()
+})
+
+test('does not redirect on native Back to tab when redirectOnNativeBackToTab is false', async () => {
+  const browser = new FakeBrowserClient()
+  browser.tabs = [
+    {
+      browserPageId: 'tab-yt',
+      url: 'https://www.youtube.com/watch?v=demo',
+      title: 'Vidéo - YouTube',
+      active: true,
+      loaded: true,
+      worktreeId: WS_A
+    }
+  ]
+  browser.inspections.set('tab-yt', {
+    found: true,
+    isPlaying: true,
+    isPip: false,
+    title: 'Vidéo - YouTube',
+    width: 1280,
+    height: 720,
+    muted: false
+  })
+  workerModule.__setBrowserFactoryForTesting(() => browser)
+
+  const host = createBaseHost({ settings: { redirectOnNativeBackToTab: false } })
+  const worker = await mountWorker(workerModule, { host })
+  const controller = workerModule.__getActiveControllerForTesting()
+  assert.ok(controller)
+
+  await worker.emit('workspace.changed', {
+    context: { workspaceId: WS_B, branch: 'main', displayName: 'project-b', terminals: [] }
+  })
+  browser.pipActivePages.delete('tab-yt')
+  browser.nextLeaveReason.set('tab-yt', 'back_to_tab')
+  await controller.pollPipHealth()
+
+  assert.equal(host.callsOf('workspace.open').length, 0)
+  assert.deepEqual(browser.focusCalls, [])
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 })

@@ -10,7 +10,7 @@ import {
 } from './types.ts'
 
 const STORAGE_KEY_ACTIVE_PIP = 'activePip'
-const WATCHER_INTERVAL_MS = 3000
+const WATCHER_INTERVAL_MS = 800
 const TAB_WATCHER_INTERVAL_MS = 1500
 const MAX_STATUS_TITLE_LEN = 34
 
@@ -110,6 +110,10 @@ function parseSettings(raw: Record<string, JsonValue>): PipSettings {
       typeof raw.autoExitOnJumpBack === 'boolean'
         ? raw.autoExitOnJumpBack
         : DEFAULT_PIP_SETTINGS.autoExitOnJumpBack,
+    redirectOnNativeBackToTab:
+      typeof raw.redirectOnNativeBackToTab === 'boolean'
+        ? raw.redirectOnNativeBackToTab
+        : DEFAULT_PIP_SETTINGS.redirectOnNativeBackToTab,
     minVideoWidth:
       typeof raw.minVideoWidth === 'number' && Number.isFinite(raw.minVideoWidth)
         ? Math.max(50, Math.min(1920, Math.floor(raw.minVideoWidth)))
@@ -161,6 +165,7 @@ export class PipController {
   private activePip: ActivePipState | null = null
   private watcherTimer: ReturnType<typeof setInterval> | null = null
   private tabWatcherTimer: ReturnType<typeof setInterval> | null = null
+  private pipPollInFlight = false
   private tabPollInFlight = false
   private operationQueue: Promise<void> = Promise.resolve()
   private disposed = false
@@ -501,22 +506,54 @@ export class PipController {
   }
 
   async pollPipHealth(): Promise<void> {
-    if (this.disposed || !this.activePip) return
-    const current = this.activePip
-    const status = await this.browser.checkPipActive(current.browserPageId)
-    if (this.disposed || !this.activePip || this.activePip.browserPageId !== current.browserPageId) {
-      return
-    }
-    if (!status?.active) {
-      await this.clearActivePip()
-      return
-    }
-    const latestTitle = cleanVideoTitle(status.title || current.title, current.url)
-    const latestPaused = status.paused ?? current.paused
-    if ((latestTitle && latestTitle !== current.title) || latestPaused !== current.paused) {
-      this.activePip = { ...current, title: latestTitle || current.title, paused: latestPaused }
-      await this.orca.storage.set(STORAGE_KEY_ACTIVE_PIP, { ...this.activePip })
-      await this.syncStatusBar()
+    if (this.disposed || this.pipPollInFlight || !this.activePip) return
+    this.pipPollInFlight = true
+    try {
+      const current = this.activePip
+      const status = await this.browser.checkPipActive(current.browserPageId)
+      if (!status || this.disposed || !this.activePip || this.activePip.browserPageId !== current.browserPageId) {
+        return
+      }
+      if (!status.active) {
+        if (status.leaveReason === 'pending') {
+          return
+        }
+        if (status.leaveReason === 'back_to_tab' && this.settings.redirectOnNativeBackToTab) {
+          await this.enqueue(async () => {
+            if (!this.activePip || this.activePip.browserPageId !== current.browserPageId) return
+            const target = this.activePip
+            const targetWorkspaceId = await this.resolveWorkspaceListId(
+              target.workspaceId,
+              target.worktreeId
+            )
+            if (targetWorkspaceId) {
+              try {
+                await this.orca.host.call('workspace.open', { workspaceId: targetWorkspaceId })
+              } catch (error) {
+                this.orca.log(`Back-to-tab workspace.open failed: ${String(error)}`)
+              }
+            }
+            await this.browser.focusTab(target.browserPageId)
+            this.lastActiveTabId = target.browserPageId
+            await this.clearActivePip()
+          })
+          return
+        }
+        await this.enqueue(async () => {
+          if (!this.activePip || this.activePip.browserPageId !== current.browserPageId) return
+          await this.clearActivePip()
+        })
+        return
+      }
+      const latestTitle = cleanVideoTitle(status.title || current.title, current.url)
+      const latestPaused = status.paused ?? current.paused
+      if ((latestTitle && latestTitle !== current.title) || latestPaused !== current.paused) {
+        this.activePip = { ...current, title: latestTitle || current.title, paused: latestPaused }
+        await this.orca.storage.set(STORAGE_KEY_ACTIVE_PIP, { ...this.activePip })
+        await this.syncStatusBar()
+      }
+    } finally {
+      this.pipPollInFlight = false
     }
   }
 

@@ -23,7 +23,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     : new OrcaCliBrowserClient((msg) => orca.log(msg))
 
   const controller = new PipController(orca, browser, {
-    watchIntervalMs: browserFactory ? 0 : 3000,
+    watchIntervalMs: browserFactory ? 0 : 800,
     tabWatchIntervalMs: browserFactory ? 0 : 1500
   })
   activeController = controller
