@@ -12,7 +12,7 @@ Plugin Orca (`trusted-worker`) qui active automatiquement la fenêtre native **P
   - **`PiP · <titre>`** : un clic te ramène sur le workspace **et** l'onglet d'origine.
   - **Lecture / Pause** : contrôle direct depuis la barre de statut.
   - **Fermer (`×`)** : ferme la fenêtre PiP depuis n'importe quel workspace.
-- **Bouton natif « Back to tab » (`⤢`) fonctionnel** : quand tu cliques sur « Back to tab » dans la fenêtre PiP Chromium (pendant la lecture), Orca bascule automatiquement vers le workspace **et** l'onglet d'origine en moins d'une seconde.
+- **Bouton natif « Back to tab » (`⤢`) fonctionnel** : quand tu cliques sur « Back to tab » dans la fenêtre PiP Chromium (en lecture ou en pause via le réglage dédié), Orca bascule automatiquement vers le workspace **et** l'onglet d'origine en moins d'une seconde. Fermer une vidéo en lecture via `×` ne redirige pas ; pour fermer une vidéo en pause sans rediriger, utilise l'icône `×` de la barre de statut.
 - **Auto-retour propre** : ferme le PiP quand tu reviens sur l'onglet/workspace d'origine.
 - **Réglages natifs dans `Settings → Plugins`** : activer/désactiver l'auto-PiP (workspace et onglet), redirection au clic sur « Back to tab », ignorer les vidéos en pause, auto-fermeture au retour, largeur minimale des vidéos, bouton au repos et **liste de domaines exclus**.
 

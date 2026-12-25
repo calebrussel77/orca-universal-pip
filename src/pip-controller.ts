@@ -114,6 +114,10 @@ function parseSettings(raw: Record<string, JsonValue>): PipSettings {
       typeof raw.redirectOnNativeBackToTab === 'boolean'
         ? raw.redirectOnNativeBackToTab
         : DEFAULT_PIP_SETTINGS.redirectOnNativeBackToTab,
+    redirectOnPausedNativeExit:
+      typeof raw.redirectOnPausedNativeExit === 'boolean'
+        ? raw.redirectOnPausedNativeExit
+        : DEFAULT_PIP_SETTINGS.redirectOnPausedNativeExit,
     minVideoWidth:
       typeof raw.minVideoWidth === 'number' && Number.isFinite(raw.minVideoWidth)
         ? Math.max(50, Math.min(1920, Math.floor(raw.minVideoWidth)))
@@ -518,7 +522,12 @@ export class PipController {
         if (status.leaveReason === 'pending') {
           return
         }
-        if (status.leaveReason === 'back_to_tab' && this.settings.redirectOnNativeBackToTab) {
+        const shouldRedirect =
+          this.settings.redirectOnNativeBackToTab &&
+          (status.leaveReason === 'back_to_tab' ||
+            (status.leaveReason === 'leave_while_paused' &&
+              this.settings.redirectOnPausedNativeExit))
+        if (shouldRedirect) {
           await this.enqueue(async () => {
             if (!this.activePip || this.activePip.browserPageId !== current.browserPageId) return
             const target = this.activePip

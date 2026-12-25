@@ -3,7 +3,7 @@
   "execution": "trusted-worker",
   "id": "universal-pip",
   "name": "Universal Picture-in-Picture",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Picture-in-Picture automatique et persistant pour toutes les vidéos HTML5 entre tes workspaces et onglets Orca, avec retour rapide vers l'onglet d'origine.",
   "author": {
     "name": "Caleb Russel",
@@ -150,6 +150,13 @@
         "key": "redirectOnNativeBackToTab",
         "title": "Rediriger au clic sur « Back to tab »",
         "description": "Bascule automatiquement vers le workspace et l'onglet d'origine quand tu cliques sur le bouton natif « Back to tab » de la fenêtre PiP (pendant la lecture).",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "redirectOnPausedNativeExit",
+        "title": "Rediriger aussi si la vidéo en PiP était en pause",
+        "description": "Si activé, quitter la fenêtre PiP d'une vidéo déjà en pause redirige aussi vers l'onglet d'origine (utile pour « Back to tab » en pause ; utilise le bouton × de la barre de statut pour fermer sans rediriger).",
         "type": "boolean",
         "default": true
       },

@@ -5,6 +5,7 @@ export interface PipSettings {
   autoExitOnReturn: boolean
   autoExitOnJumpBack: boolean
   redirectOnNativeBackToTab: boolean
+  redirectOnPausedNativeExit: boolean
   minVideoWidth: number
   showIdleStatusButton: boolean
   excludedDomains: string[]
@@ -17,6 +18,7 @@ export const DEFAULT_PIP_SETTINGS: PipSettings = {
   autoExitOnReturn: true,
   autoExitOnJumpBack: true,
   redirectOnNativeBackToTab: true,
+  redirectOnPausedNativeExit: true,
   minVideoWidth: 200,
   showIdleStatusButton: true,
   excludedDomains: []
@@ -49,7 +51,13 @@ export interface EnterPipResult {
   error?: string
 }
 
-export type PipLeaveReason = 'back_to_tab' | 'close' | 'plugin_exit' | 'pending' | null
+export type PipLeaveReason =
+  | 'back_to_tab'
+  | 'leave_while_paused'
+  | 'close'
+  | 'plugin_exit'
+  | 'pending'
+  | null
 
 export interface PipStatusCheck {
   active: boolean

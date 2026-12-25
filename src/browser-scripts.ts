@@ -9,6 +9,16 @@ function attachPipLeaveTracker(videoEl) {
   if (videoEl.__orcaUniversalPipLeaveHooked) return;
   videoEl.__orcaUniversalPipLeaveHooked = true;
 
+  let lastPausedAt = videoEl.paused ? Date.now() - 1000 : 0;
+
+  videoEl.addEventListener('play', () => {
+    lastPausedAt = 0;
+  });
+
+  videoEl.addEventListener('pause', () => {
+    lastPausedAt = Date.now();
+  });
+
   videoEl.addEventListener('leavepictureinpicture', () => {
     if (window.__orcaUniversalPipSelfExit) {
       window.__orcaUniversalPipSelfExit = false;
@@ -16,12 +26,19 @@ function attachPipLeaveTracker(videoEl) {
       window.__orcaUniversalPipLeave = { reason: 'plugin_exit', at: Date.now() };
       return;
     }
+    const leaveAt = Date.now();
     window.__orcaUniversalPipLeavePending = true;
     setTimeout(() => {
       window.__orcaUniversalPipLeavePending = false;
       const stillPlaying = !videoEl.paused && !videoEl.ended;
+      if (stillPlaying) {
+        window.__orcaUniversalPipLeave = { reason: 'back_to_tab', at: Date.now() };
+        return;
+      }
+      // If Chromium just paused a playing video right as PiP closed (<400ms window), user clicked Close (X).
+      const justPausedByClose = lastPausedAt > 0 && Math.abs(lastPausedAt - leaveAt) < 400;
       window.__orcaUniversalPipLeave = {
-        reason: stillPlaying ? 'back_to_tab' : 'close',
+        reason: justPausedByClose ? 'close' : 'leave_while_paused',
         at: Date.now()
       };
     }, 80);

@@ -557,3 +557,62 @@ test('does not redirect on native Back to tab when redirectOnNativeBackToTab is 
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 })
+
+test('redirects on leave_while_paused only when redirectOnPausedNativeExit is enabled', async () => {
+  const browser = new FakeBrowserClient()
+  browser.tabs = [
+    {
+      browserPageId: 'tab-yt',
+      url: 'https://www.youtube.com/watch?v=paused',
+      title: 'Vidéo en pause - YouTube',
+      active: true,
+      loaded: true,
+      worktreeId: WS_A
+    }
+  ]
+  browser.inspections.set('tab-yt', {
+    found: true,
+    isPlaying: false,
+    isPip: false,
+    title: 'Vidéo en pause - YouTube',
+    width: 1280,
+    height: 720,
+    muted: false
+  })
+  workerModule.__setBrowserFactoryForTesting(() => browser)
+
+  // Enabled (default): leave_while_paused redirects back to source workspace & tab.
+  const hostEnabled = createBaseHost({
+    settings: { redirectOnNativeBackToTab: true, redirectOnPausedNativeExit: true }
+  })
+  const workerEnabled = await mountWorker(workerModule, { host: hostEnabled })
+  const ctrlEnabled = workerModule.__getActiveControllerForTesting()
+  assert.ok(ctrlEnabled)
+
+  await workerEnabled.command('togglePip')
+  browser.pipActivePages.delete('tab-yt')
+  browser.nextLeaveReason.set('tab-yt', 'leave_while_paused')
+  await ctrlEnabled.pollPipHealth()
+  assert.equal(hostEnabled.callsOf('workspace.open').length, 1)
+  assert.deepEqual(browser.focusCalls, ['tab-yt'])
+  assert.deepEqual(workerEnabled.refusals, [])
+  await workerEnabled.deactivate()
+
+  // Disabled: leave_while_paused clears PiP without redirecting.
+  browser.focusCalls = []
+  const hostDisabled = createBaseHost({
+    settings: { redirectOnNativeBackToTab: true, redirectOnPausedNativeExit: false }
+  })
+  const workerDisabled = await mountWorker(workerModule, { host: hostDisabled })
+  const ctrlDisabled = workerModule.__getActiveControllerForTesting()
+  assert.ok(ctrlDisabled)
+
+  await workerDisabled.command('togglePip')
+  browser.pipActivePages.delete('tab-yt')
+  browser.nextLeaveReason.set('tab-yt', 'leave_while_paused')
+  await ctrlDisabled.pollPipHealth()
+  assert.equal(hostDisabled.callsOf('workspace.open').length, 0)
+  assert.deepEqual(browser.focusCalls, [])
+  assert.deepEqual(workerDisabled.refusals, [])
+  await workerDisabled.deactivate()
+})
